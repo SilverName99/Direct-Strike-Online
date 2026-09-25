@@ -7,3 +7,6 @@ admin/config.php
 assets/units/*
 !assets/units/.htaccess
 assets/balance.json
+
+# written by admin/cache.php on the server — never ship a copy
+sw-cache.json

@@ -100,5 +100,21 @@
     <div id="overlay" class="visible"></div>
   </div>
   <script type="module" src="src/main.js"></script>
+  <!-- Asset cache. The worker is registered on every load but stores NOTHING
+       until an admin turns it on (Balance → Cache), and it only ever caches
+       images/video/audio — code and data stay `no-store`, as .htaccess wants.
+       The ping makes a freshly generated cache take effect on the next load. -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+          .then(function (reg) {
+            var sw = reg.active || navigator.serviceWorker.controller;
+            if (sw) sw.postMessage({ type: 'ds-cache-sync' });
+          })
+          .catch(function () { /* unsupported / insecure origin — game runs as before */ });
+      });
+    }
+  </script>
 </body>
 </html>

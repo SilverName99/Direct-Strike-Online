@@ -134,6 +134,115 @@ $authed = !empty($_SESSION['auth']);
       });
     })();
   </script>
+  <div class="group" style="margin-top:12px">
+    <h3 style="color:#4da6ff">Cache pe dispozitivul jucătorului</h3>
+    <div class="sub" style="margin:2px 0 10px">Fiecare cadru de animație e o cerere HTTP separată, așa că un unit cu animații lungi costă zeci de cereri.
+      Apasă <b>Generează cache</b> și, după prima vizită, toată arta rămâne stocată în browserul jucătorului — încărcările următoare nu mai ating deloc rețeaua.
+      <br><b>Se cachează doar imagini, video și sunet.</b> Codul (<code>.js</code>, <code>.css</code>, <code>.html</code>) și <code>balance.json</code> rămân <code>no-store</code>, exact ca acum, ca să nu poți prinde niciodată cod vechi după un deploy.
+      <br>Nu se întâmplă nimic automat: cache-ul se creează doar când apeși aici, și dispare doar când apeși Șterge.
+      <br><b>După ce încarci sprite-uri noi, reapasă Generează.</b> Nu e periculos dacă uiți — cache-ul se dezactivează singur când arta s-a schimbat, deci jucătorii văd oricum arta corectă, doar că o iau din nou de pe rețea până reapeși.</div>
+    <button id="cache-build">Generează cache</button>
+    <button id="cache-clear" style="margin-left:8px">Șterge cache</button>
+    <span id="cache-status" style="margin-left:12px;color:#7c8ba1;font-size:13px"></span>
+    <div id="cache-bar" style="display:none;margin-top:10px;height:14px;background:#0a0e14;border:1px solid #2a3446;border-radius:8px;overflow:hidden">
+      <i id="cache-fill" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#4da6ff,#58d68d);transition:width .15s"></i>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var bBuild = document.getElementById('cache-build');
+      var bClear = document.getElementById('cache-clear');
+      var st = document.getElementById('cache-status');
+      var bar = document.getElementById('cache-bar');
+      var fill = document.getElementById('cache-fill');
+      if (!bBuild) return;
+      function fmt(b) { if (b < 1024) return b + ' B'; if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'; return (b / 1048576).toFixed(2) + ' MB'; }
+      function say(msg, color) { st.style.color = color || '#7c8ba1'; st.textContent = msg; }
+      function progress(done, total) {
+        bar.style.display = 'block';
+        fill.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+      }
+
+      // current state, read straight off the control file the worker uses
+      fetch('../sw-cache.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (c) {
+          if (!c || !c.enabled) { say('Cache-ul este OPRIT.'); return; }
+          var when = c.v ? new Date(c.v * 1000).toLocaleString('ro-RO') : '?';
+          say('Cache ACTIV · ' + (c.urls ? c.urls.length : 0) + ' fișiere · generat ' + when, '#58d68d');
+        })
+        .catch(function () { say('Cache-ul este OPRIT.'); });
+
+      function post(action) {
+        return fetch('cache.php', {
+          method: 'POST',
+          headers: { 'X-DS-Cache': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'action=' + action,
+        }).then(function (r) {
+          if (!r.ok) throw new Error('http ' + r.status);
+          return r.json();
+        });
+      }
+
+      // Download every listed file here, in the admin's own browser. Two reasons:
+      // it is the only honest progress bar we can show (players download on their
+      // own devices, not on this one), and it proves every single file is really
+      // reachable — a broken upload shows up here instead of in someone's match.
+      async function warm(urls) {
+        var done = 0, bytes = 0, bad = [];
+        var CHUNK = 8;
+        for (var i = 0; i < urls.length; i += CHUNK) {
+          await Promise.all(urls.slice(i, i + CHUNK).map(async function (u) {
+            try {
+              var r = await fetch('../' + u, { cache: 'reload' });
+              if (!r.ok) throw new Error(String(r.status));
+              bytes += (await r.blob()).size;
+            } catch (e) { bad.push(u); }
+            done++;
+          }));
+          progress(done, urls.length);
+          say('Se descarcă… ' + done + '/' + urls.length + ' · ' + fmt(bytes));
+        }
+        return { bytes: bytes, bad: bad };
+      }
+
+      bBuild.addEventListener('click', async function () {
+        bBuild.disabled = bClear.disabled = true;
+        progress(0, 1);
+        say('Se scanează assets/…');
+        try {
+          var j = await post('build');
+          if (j.error) { say('Eroare: ' + j.error, '#ff8090'); bar.style.display = 'none'; return; }
+          var ctl = await fetch('../sw-cache.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); });
+          var res = await warm(ctl.urls || []);
+          progress(1, 1);
+          var msg = 'GATA — ' + j.files + ' fișiere în cache (' + fmt(res.bytes) + ').';
+          if (res.bad.length) {
+            say(msg + ' ' + res.bad.length + ' nu s-au putut descărca: ' + res.bad.slice(0, 3).join(', ') + (res.bad.length > 3 ? '…' : ''), '#ffd35c');
+          } else {
+            say(msg + ' Jucătorii le primesc de la următoarea încărcare.', '#58d68d');
+          }
+        } catch (e) {
+          say('A eșuat: ' + e.message, '#ff8090');
+        }
+        bBuild.disabled = bClear.disabled = false;
+      });
+
+      bClear.addEventListener('click', async function () {
+        bBuild.disabled = bClear.disabled = true;
+        bar.style.display = 'none';
+        say('Se golește…');
+        try {
+          var j = await post('clear');
+          if (j.error) say('Eroare: ' + j.error, '#ff8090');
+          else say('Cache ȘTERS. Fiecare dispozitiv îl aruncă la următoarea încărcare a jocului.', '#58d68d');
+        } catch (e) {
+          say('A eșuat: ' + e.message, '#ff8090');
+        }
+        bBuild.disabled = bClear.disabled = false;
+      });
+    })();
+  </script>
   <script type="module" src="../src/ui/admin-balance.js?v=<?= time() ?>"></script>
 <?php endif; ?>
 </body>
