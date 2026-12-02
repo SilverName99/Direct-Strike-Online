@@ -266,6 +266,114 @@ export const UPGRADES = {
       groundSpeed: 0,  // viteză mișcare la sol (0 = ca în aer)
     },
   },
+
+  // ---- Wood Elves ----------------------------------------------------------
+  // The whole elf kit is bought, not given: every ability below stays locked
+  // until its upgrade is purchased from the unit's own building. Price and the
+  // tier gate are set in admin, like every other unlock.
+
+  leafmantleunlock: {
+    name: 'Mantie de Frunze',
+    desc: 'Deblochează Mantia de Frunze pentru Driadă: un scut cu rezervă, pus pe aliatul cel mai rănit din apropiere, care absoarbe damage până se consumă. Fără upgrade, abilitatea e blocată. Cumpărat o dată din clădirea ei; permanent pe meci.',
+    descEn: 'Unlocks Leaf Mantle for the Driad: a shield with a pool, placed on the most-wounded nearby ally, soaking damage until it is spent. Without the upgrade the ability is locked. Bought once from her building; permanent for the match.',
+    kind: 'unlock',
+    unlocks: 'leafmantle',
+    race: 'woodelves',
+    unit: 'dasher',   // Driad slot
+    params: {
+      cost: 180, // gold to buy from the unit's building
+      tier: 1,   // base tier required before it can be bought
+    },
+  },
+
+  grovehealingunlock: {
+    name: 'Binecuvântarea Crângului',
+    desc: 'Deblochează vindecarea de grup a Driadei: toți aliații răniți din rază își recapătă instant o parte din viață. Se poate cumpăra abia de la tier 2. Cumpărat o dată din clădirea ei; permanent pe meci.',
+    descEn: 'Unlocks the Driad group heal: every wounded ally in range instantly recovers health. Can only be bought from tier 2. Bought once from her building; permanent for the match.',
+    kind: 'unlock',
+    unlocks: 'grovehealing',
+    race: 'woodelves',
+    unit: 'dasher',   // Driad slot
+    params: {
+      cost: 320, // gold to buy from the unit's building
+      tier: 2,   // base tier required before it can be bought
+    },
+  },
+
+  shadowrununlock: {
+    name: 'Pas prin Umbre',
+    desc: 'Deblochează Pasul prin Umbre pentru Blade Assassin: dispare, aleargă mai repede prin linia inamică fără să poată fi țintit, și iese din invizibilitate în spatele ei, unde începe să lovească. Cumpărat o dată din clădirea lui; permanent pe meci.',
+    descEn: 'Unlocks Shadowstep for the Blade Assassin: it vanishes, runs faster through the enemy line untargetable, and drops out of stealth behind it, where it starts striking. Bought once from its building; permanent for the match.',
+    kind: 'unlock',
+    unlocks: 'shadowrun',
+    race: 'woodelves',
+    unit: 'crab',     // Blade Assassin slot
+    params: {
+      cost: 250, // gold to buy from the unit's building
+      tier: 2,   // base tier required before it can be bought
+    },
+  },
+
+  thornvolleyunlock: {
+    name: 'Salvă de Țepi',
+    desc: 'Deblochează Salva de Țepi pentru Thorn Caster: o salvă susținută de zeci de țepi, împărțiți pe mai mulți inamici deodată. Numărul de ținte, țepii per țintă și damage-ul fiecăruia se reglează la abilitate. Cumpărat o dată din clădirea lui; permanent pe meci.',
+    descEn: 'Unlocks the Thorn Volley for the Thorn Caster: a sustained spray of dozens of thorns, split across several enemies at once. Target count, thorns per target and each thorn damage are tuned on the ability. Bought once from its building; permanent for the match.',
+    kind: 'unlock',
+    unlocks: 'thornvolley',
+    race: 'woodelves',
+    unit: 'lancer',   // Thorn Caster slot
+    params: {
+      cost: 260, // gold to buy from the unit's building
+      tier: 2,   // base tier required before it can be bought
+    },
+  },
+
+  deeprootsunlock: {
+    name: 'Rădăcini Adânci',
+    desc: 'Deblochează Rădăcinile Adânci pentru Root Guard: se înfige în pământ, nu se mai mișcă, primește mult mai puțin damage și trage pe el atacurile inamicilor din jur. Cumpărat o dată din clădirea lui; permanent pe meci.',
+    descEn: 'Unlocks Deep Roots for the Root Guard: it digs in, stops moving, takes far less damage and pulls nearby enemies attacks onto itself. Bought once from its building; permanent for the match.',
+    kind: 'unlock',
+    unlocks: 'deeproots',
+    race: 'woodelves',
+    unit: 'bruiser',  // Root Guard slot
+    params: {
+      cost: 220, // gold to buy from the unit's building
+      tier: 2,   // base tier required before it can be bought
+    },
+  },
+
+  nightfeatherunlock: {
+    name: 'Pană de Noapte',
+    desc: 'Deblochează Pana de Noapte pentru Owl Rider: un nor de pene lăsat peste inamici, care îi face să rateze o parte din lovituri cât stau în el. Cumpărat o dată din clădirea lui; permanent pe meci.',
+    descEn: 'Unlocks Nightfeather for the Owl Rider: a cloud of feathers dropped over the enemy, making them miss part of their blows while they stand in it. Bought once from its building; permanent for the match.',
+    kind: 'unlock',
+    unlocks: 'nightfeather',
+    race: 'woodelves',
+    unit: 'wasp',     // Owl Rider slot
+    params: {
+      cost: 300, // gold to buy from the unit's building
+      tier: 3,   // base tier required before it can be bought
+    },
+  },
+
+  boulder: {
+    name: 'Bolovan (Ent)',
+    desc: 'Ent-ul primește un buton de COMUTARE: apeși o dată și toți Enții tăi smulg un bolovan și încep să-l arunce de la distanță, cu splash la impact; apeși din nou și se întorc la pumni. Nu costă mana — se cumpără o dată din clădirea lui. Are nevoie de două cadre „Bolovan" în plus pe unitate, plus imaginea pietrei aruncate.',
+    descEn: 'The Ent gains a TOGGLE button: press once and all your Ents tear up a boulder and start hurling it from range, with splash on impact; press again and they go back to their fists. Costs no mana — bought once from its building. Needs two extra "Boulder" frames on the unit, plus the thrown-rock image.',
+    kind: 'boulder',
+    race: 'woodelves',
+    unit: 'archon',   // Ent slot
+    params: {
+      cost: 300,          // gold to buy from the unit's building
+      tier: 3,            // base tier required before it can be bought
+      range: 260,         // how far the boulder is thrown
+      damage: 36,         // direct damage on impact
+      splashRadius: 90,   // radius of the impact burst
+      splashPower: 60,    // % of the damage dealt to the OTHERS in the radius
+      period: 2.2,        // seconds between throws (melee period is kept separate)
+      projectileSpeed: 300,
+    },
+  },
 };
 
 export const UPGRADE_IDS = Object.keys(UPGRADES);
@@ -321,4 +429,5 @@ export const UPGRADE_PARAM_LABELS = {
   groundRange: 'Sol: rază melee',
   groundPeriod: 'Sol: perioadă atac (s, 0 = ca în aer)',
   groundSpeed: 'Sol: viteză mișcare (0 = ca în aer)',
+  period: 'Perioadă atac (s)',
 };

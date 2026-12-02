@@ -882,6 +882,111 @@ export const ABILITIES = {
       castHold: 0.4,
     },
   },
+
+  // ---- Wood Elves kit ------------------------------------------------------
+  // Every one of these is gated behind its own `unlock` upgrade (see
+  // upgrades.js): the unit carries the ability but cannot cast it until that
+  // upgrade has been bought from the unit's building.
+
+  leafmantle: {
+    name: 'Mantie de Frunze',
+    kind: 'active',
+    color: '#8fd96a',
+    desc: 'Îmbracă aliatul cel mai rănit din apropiere într-o mantie de frunze care ABSOARBE damage — un scut cu rezervă, care ține până se consumă sau până expiră. Nu e invulnerabilitate: se topește lovitură cu lovitură.',
+    descEn: 'Wraps the most-wounded nearby ally in a mantle of leaves that ABSORBS damage — a shield with a pool, lasting until it is spent or runs out. Not invulnerability: it melts blow by blow.',
+    params: {
+      tier: 1,        // base tier required before this ability can be used
+      cooldown: 8,    // seconds between casts
+      manaCost: 35,   // mana per cast
+      range: 180,     // how far the Driad can reach an ally
+      absorb: 220,    // damage the mantle soaks before it breaks
+      duration: 10,   // seconds before it falls off on its own
+    },
+  },
+
+  grovehealing: {
+    name: 'Binecuvântarea Crângului',
+    kind: 'active',
+    color: '#5be0a0',
+    desc: 'Vindecare puternică de grup: toți aliații răniți din rază își recapătă instant o parte din viață. Se deblochează abia de la tier 2.',
+    descEn: 'A strong group heal: every wounded ally in range instantly recovers health. Unlocked only from tier 2.',
+    params: {
+      tier: 2,        // base tier required before this ability can be used
+      cooldown: 14,   // seconds between casts
+      manaCost: 80,   // mana per cast
+      radius: 200,    // everyone inside is healed
+      amount: 180,    // HP restored to each ally
+      maxTargets: 5,  // at most this many allies (most wounded first); 0 = everyone
+    },
+  },
+
+  shadowrun: {
+    name: 'Pas prin Umbre',
+    kind: 'active',
+    color: '#6f5aa8',
+    desc: 'Dispare din ochii inamicului și ALEARGĂ mai repede prin linia lor, fără să poată fi țintit, până ajunge în spate. Acolo iese din invizibilitate și începe să lovească. Un singur sens — nu se mai întoarce.',
+    descEn: 'Vanishes from the enemy sight and RUNS faster through their line, untargetable, until it reaches the back. There it drops out of stealth and starts striking. One way — it does not come back.',
+    params: {
+      tier: 1,        // base tier required before this ability can be used
+      cooldown: 16,   // seconds between casts
+      manaCost: 45,   // mana per cast
+      runSpeed: 180,  // % of its normal move speed while stealthed
+      maxTime: 4,     // seconds the run lasts at most before stealth drops anyway
+      depth: 260,     // how far past the enemy line it tries to get
+    },
+  },
+
+  thornvolley: {
+    name: 'Salvă de Țepi',
+    kind: 'active',
+    color: '#9bd04a',
+    desc: 'Deschide o salvă susținută: trage val după val de țepi către mai mulți inamici deodată din rază. Fiecare țep lovește slab, dar pleacă zeci — ce stă pe loc se umple de ei.',
+    descEn: 'Opens a sustained volley: wave after wave of thorns at several enemies at once within range. Each thorn hits softly, but dozens leave — whatever stands still fills up with them.',
+    params: {
+      tier: 1,        // base tier required before this ability can be used
+      cooldown: 18,   // seconds between casts
+      manaCost: 60,   // mana per cast
+      range: 220,     // how far the volley reaches
+      targets: 7,     // how many different enemies it spreads across
+      perTarget: 7,   // thorns sent at each of them (7 x 7 = 49 in total)
+      interval: 0.08, // seconds between two thorns leaving
+      damage: 6,      // damage per thorn (deliberately small — the count is the point)
+      projectileSpeed: 520,
+    },
+  },
+
+  deeproots: {
+    name: 'Rădăcini Adânci',
+    kind: 'active',
+    color: '#c89a5b',
+    desc: 'Se înfige în pământ: nu se mai mișcă deloc, dar primește mult mai puțin damage ȘI trage asupra lui atacurile inamicilor din jur. Un zid care își cere singur loviturile.',
+    descEn: 'Digs into the ground: it cannot move at all, but takes far less damage AND pulls the attacks of nearby enemies onto itself. A wall that asks for the blows itself.',
+    params: {
+      tier: 1,          // base tier required before this ability can be used
+      cooldown: 20,     // seconds between casts
+      manaCost: 50,     // mana per cast
+      duration: 8,      // seconds it stays rooted
+      dmgReduce: 60,    // % less damage taken while rooted
+      tauntRadius: 220, // enemies this close switch their target to it
+    },
+  },
+
+  nightfeather: {
+    name: 'Pană de Noapte',
+    kind: 'active',
+    color: '#7a6cc4',
+    desc: 'Scutură un nor de pene peste inamici: cât stau în el nu mai văd bine și ratează o parte din lovituri. Norul rămâne pe loc și orbește pe oricine intră în el.',
+    descEn: 'Shakes loose a cloud of feathers over the enemy: while they stand in it they cannot see straight and miss part of their blows. The cloud stays put and blinds whoever walks into it.',
+    params: {
+      tier: 1,       // base tier required before this ability can be used
+      cooldown: 22,  // seconds between casts
+      manaCost: 70,  // mana per cast
+      range: 420,    // how far the rider can drop the cloud
+      radius: 150,   // cloud radius
+      duration: 6,   // seconds the cloud lasts
+      missPct: 45,   // % of attacks missed while blinded
+    },
+  },
 };
 
 // Every castable ability shares two animation-timing params, defaulted here so
@@ -1089,4 +1194,14 @@ export const ABILITY_PARAM_LABELS = {
   daggerSpeed: 'Loves dagger: viteză pumnal (px/s)',
   daggerSize: 'Loves dagger: dimensiune pumnal (%)',
   baseDamage: 'Loves dagger: base damage (împărțit la loviți)',
+  // Wood Elves
+  absorb: 'Mantie: damage absorbit (rezerva scutului)',
+  runSpeed: 'Pas prin Umbre: viteză alergare (% din normal)',
+  maxTime: 'Pas prin Umbre: durată maximă invizibil (s)',
+  depth: 'Pas prin Umbre: cât de adânc trece de linie',
+  targets: 'Salvă: câți inamici diferiți',
+  perTarget: 'Salvă: țepi trimiși în fiecare',
+  interval: 'Salvă: secunde între doi țepi',
+  tauntRadius: 'Rădăcini: rază de atragere a inamicilor',
+  missPct: 'Pană de Noapte: % lovituri ratate',
 };

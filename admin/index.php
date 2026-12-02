@@ -30,6 +30,9 @@ const ARMED_BUILDINGS = ['turret', 'tower'];
 const DISMOUNT_UPGRADES = ['dashmount'];
 // upgrades of kind 'acid' (Acid Spit) — grant two extra "acid" attack frames
 const ACID_UPGRADES = ['acidspit'];
+// upgrades of kind 'boulder' (the Ent's toggleable rock throw) — grant two
+// extra "boulder" attack frames plus the thrown-rock image
+const BOULDER_UPGRADES = ['boulder'];
 // upgrades of kind 'fire' (Fireball) — grant a "fire-" walk + attack set and a
 // dedicated fireball projectile
 const FIRE_UPGRADES = ['fireball'];
@@ -114,6 +117,14 @@ const ABILITY_INFO = [
   'undeadflag' => ['Undead Flag', true, false, 1],   // plants the banner
   'bonefield' => ['Bone Field', true, false, 1, true], // cast frame + a ground image
   'bonegiant' => ['Bone Giant', true, false, 2],     // ultimate: raise the giant
+  // Wood Elves kit. Thorn Volley throws its own projectile (the thorn); Night
+  // Feather paints a cloud on the ground, so it also takes a ground image.
+  'leafmantle' => ['Mantie de Frunze', true, false, 1],
+  'grovehealing' => ['Binecuvântarea Crângului', true, false, 1],
+  'shadowrun' => ['Pas prin Umbre', true, false, 1],
+  'thornvolley' => ['Salvă de Țepi', true, true, 1],
+  'deeproots' => ['Rădăcini Adânci', true, false, 1],
+  'nightfeather' => ['Pană de Noapte', true, false, 1, true],
 ];
 // summon abilities -> the animal sprite prefix hosted on the caster unit
 const SUMMON_ANIMALS = ['summonwolf' => 'wolf', 'summoneagle' => 'eagle', 'summonbear' => 'bear', 'slowingtotem' => 'totem', 'waterelemental' => 'waterelemental', 'risedead' => 'skeleton', 'skeletonmelee' => 'skeleton', 'skeletonranged' => 'skeletonranged', 'cocoon' => 'cocoon', 'undeadflag' => 'flag', 'bonegiant' => 'bonegiant'];
@@ -152,6 +163,13 @@ const UPGRADE_INFO = [
   'skelcap' => 'Undead: plafon schelete (buton bază) — fallback 💀',
   'batland' => 'Undead: Aterizare (liliac)',
   'cocoonunlock' => 'Undead: Cocon (deblocare Molie)',
+  'leafmantleunlock' => 'Elfi: Mantie de Frunze (deblocare)',
+  'grovehealingunlock' => 'Elfi: Binecuvântarea Crângului (deblocare)',
+  'shadowrununlock' => 'Elfi: Pas prin Umbre (deblocare)',
+  'thornvolleyunlock' => 'Elfi: Salvă de Țepi (deblocare)',
+  'deeprootsunlock' => 'Elfi: Rădăcini Adânci (deblocare)',
+  'nightfeatherunlock' => 'Elfi: Pană de Noapte (deblocare)',
+  'boulder' => 'Elfi: Bolovan (Ent, comutabil)',
 ];
 // GLOBAL command-card icon keys (assets/units/icons/<key>.png)
 function iconKeys(): array {
@@ -248,6 +266,10 @@ function unitHasDismount(string $race, string $ent): bool {
 // True when this race's unit is targeted by an "Acid Spit" upgrade.
 function unitHasAcid(string $race, string $ent): bool {
   return unitHasUpgradeKind($race, $ent, ACID_UPGRADES);
+}
+// True when this race's unit is targeted by a "Bolovan" upgrade (the Ent).
+function unitHasBoulder(string $race, string $ent): bool {
+  return unitHasUpgradeKind($race, $ent, BOULDER_UPGRADES);
 }
 // True when this race's unit is targeted by a "Bile de foc" (Fireball) upgrade.
 function unitHasFire(string $race, string $ent): bool {
@@ -544,6 +566,13 @@ function slotsFor(string $ent, string $race = 'humans'): array {
     $slots['acid_1'] = 'Acid 2';
     $slots['acidproj'] = 'Proiectil acid';
   }
+  // "Bolovan" upgrade (Ent): the ranged form keeps its own two attack frames —
+  // tearing the rock up and hurling it — plus the thrown rock itself
+  if (unitHasBoulder($race, $ent)) {
+    $slots['boulder_0'] = 'Bolovan 1 (ridică)';
+    $slots['boulder_1'] = 'Bolovan 2 (aruncă)';
+    $slots['boulderproj'] = 'Piatra aruncată';
+  }
   // "Bile de foc" (Fireball) upgrade: a separate walk + attack sprite set for
   // the fire-loaded form, plus a dedicated fireball projectile image
   if (unitHasFire($race, $ent)) {
@@ -782,7 +811,7 @@ function regenManifest(string $assetsDir): void {
       $entData = [];
       foreach ($slots as $slot => $label) {
         $exists = is_file("$assetsDir/$r/$ent/$slot.png");
-        if ($slot === 'thumb' || $slot === 'foot-thumb' || $slot === 'beast-thumb' || $slot === 'morph-thumb' || $slot === 'projectile' || $slot === 'acidproj' || $slot === 'fireproj' || str_starts_with($slot, 'abilityproj-') || str_starts_with($slot, 'abilityfx-')) {
+        if ($slot === 'thumb' || $slot === 'foot-thumb' || $slot === 'beast-thumb' || $slot === 'morph-thumb' || $slot === 'projectile' || $slot === 'acidproj' || $slot === 'boulderproj' || $slot === 'fireproj' || str_starts_with($slot, 'abilityproj-') || str_starts_with($slot, 'abilityfx-')) {
           if ($exists) $entData[$slot] = true; // single-image slots
         } else {
           // <anim>_<frame>. The classic slots above cover frames 0-1; the
