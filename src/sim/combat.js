@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { DAMAGE_MATRIX } from '../units.js';
 import { spawnProjectile, spawnUnit } from './entity.js';
-import { attackPeriodMult, applyEffect, effectVal, casterPrioritizesSpells, hasActiveAbility, stepCaster, learnedAbilityParams, isStunned, isStealthed } from './abilities.js';
+import { attackPeriodMult, applyEffect, effectVal, casterPrioritizesSpells, hasActiveAbility, stepCaster, learnedAbilityParams, isStunned, isStealthed, isRooted, blindPct } from './abilities.js';
 import { resolvedUpgrade, towerStatForTier, resolvedAbility, heroAbilitySlots } from '../ui/balance.js';
 
 // Effective stats: a dismounted "mount" unit fights on foot with its override
@@ -213,12 +213,16 @@ export function updateCombat(game, dt) {
     for (const z of game.fireZones) {
       if (game.time >= z.until) continue; // burned out -> dropped
       for (const e of game.entities) {
-        if (e.team === z.team || e.hp <= 0 || e.isAir) continue;
+        // fire and frost stay on the ground; the feather cloud catches flyers too
+        if (e.team === z.team || e.hp <= 0 || (e.isAir && !z.hitsAir)) continue;
         const dx = e.x - z.x; const dy = e.y - z.y;
         if (dx * dx + dy * dy <= z.radius * z.radius) {
-          applyDamage(game, e, z.dps * dt, z.dmgType || 'normal', true);
+          if (z.dps) applyDamage(game, e, z.dps * dt, z.dmgType || 'normal', true);
           // Blizzard: the frost storm also slows everyone standing in it
           if (z.moveSlow) applyEffect(e, 'moveslow', z.moveSlow, game.time + 0.4, game.time);
+          // Pana de Noapte: the feathers blind whoever stands in them. Refreshed
+          // every tick, so it fades shortly after they walk out.
+          if (z.blind) applyEffect(e, 'blind', z.blind, game.time + 0.4, game.time);
         }
       }
       kept.push(z);
@@ -414,6 +418,12 @@ function updateFighter(game, u, stats, dt) {
     target = null;
     u.targetId = null;
   }
+  // Deep Roots: focus discipline does not survive a taunt — if a dug-in guard
+  // covers this unit, it drops whatever it was hitting and turns on the guard.
+  if (!target || !isRooted(target, game.time)) {
+    const taunt = taunterFor(game, u, stats);
+    if (taunt && taunt !== target) { target = taunt; u.targetId = taunt.id; u.windup = 0; }
+  }
   // Focus discipline: once ENGAGED (target inside attack range) stay on that
   // target; while approaching, chase the nearest enemy — but with hysteresis:
   // switch only for a CLEARLY closer foe, and never mid-swing. Without the
@@ -475,6 +485,14 @@ function updateFighter(game, u, stats, dt) {
       u.windup -= dt;
       if (u.windup <= 0) {
         u.windup = 0;
+        // Pana de Noapte: inside the feather cloud a unit cannot see straight
+        // and throws part of its blows away. The roll uses the sim's seeded RNG
+        // rather than the built-in one, so every client misses the same swings.
+        const blind = blindPct(u, game.time);
+        if (blind > 0 && game.rng() * 100 < blind) {
+          game.events.push({ type: 'miss', x: u.x, y: u.y, team: u.team });
+          return;
+        }
         if (stats.projectile) {
           // Poison Arrow (Spirit Huntress passive): while she has mana, every
           // arrow spends manaPerShot and lands a poison damage-over-time, using
@@ -1090,8 +1108,27 @@ function aggroRange(stats) {
   return Math.max(stats.range + CONFIG.AGGRO_BONUS, stats.dash ? (stats.dashRange || 0) : 0);
 }
 
+// Deep Roots: a dug-in Root Guard drags nearby enemies onto itself. The
+// closest taunter whose radius covers `u` wins, so two of them never fight
+// over the same attacker. Ties break on id, which keeps it deterministic.
+function taunterFor(game, u, stats) {
+  let best = null, bestD = Infinity;
+  for (const e of game.entities) {
+    if (e.team === u.team || e.hp <= 0) continue;
+    if (!isRooted(e, game.time) || !(e.tauntRadius > 0)) continue;
+    if (!canHit(stats, e)) continue; // an air-only attacker still cannot reach it
+    const d = effDist(u, e);
+    if (d > e.tauntRadius) continue;
+    if (d < bestD || (d === bestD && best && e.id < best.id)) { bestD = d; best = e; }
+  }
+  return best;
+}
+
 function acquireTarget(game, u, stats) {
   const aggro = aggroRange(stats);
+  // a taunt overrides everything else, including "Focus building"
+  const taunt = taunterFor(game, u, stats);
+  if (taunt) return taunt;
   let best = null;
   let bestD = Infinity;
   // "Focus building": skip enemy troops entirely, only structures count
@@ -1231,6 +1268,16 @@ export function applyDamage(game, target, damage, dmgType, silent = false) {
   // Acid Paste: a unit standing on the green puddle takes amplified damage
   const vuln = effectVal(target, 'vulnerable', game.time);
   if (vuln > 0) dmg *= 1 + vuln / 100;
+  // Mantie de Frunze (Wood Elves): a pool of damage the leaves soak up before
+  // any of it reaches HP. Unlike the light shield this is NOT invulnerability —
+  // it drains blow by blow and falls off the moment it is spent (or expires).
+  if (target.absorbUntil && game.time < target.absorbUntil && (target.absorb || 0) > 0) {
+    const soaked = Math.min(target.absorb, dmg);
+    target.absorb -= soaked;
+    dmg -= soaked;
+    if (target.absorb <= 0) { target.absorb = 0; target.absorbUntil = 0; game.events.push({ type: 'shieldbreak', x: target.x, y: target.y, team: target.team }); }
+    if (dmg <= 0) { if (!silent) game.events.push({ type: 'hit', x: target.x, y: target.y, big: !!target.isBase }); return; }
+  }
   target.hp -= dmg;
   if (!silent) game.events.push({ type: 'hit', x: target.x, y: target.y, big: !!target.isBase });
   if (target.hp <= 0 && !target.isBase) {

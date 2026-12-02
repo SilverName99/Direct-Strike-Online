@@ -753,7 +753,14 @@ export class Renderer {
       const flick = 0.72 + 0.28 * Math.sin(this.now * 9 + z.x * 0.05);
       ctx.save();
       const g = ctx.createRadialGradient(z.x, z.y, z.radius * 0.12, z.x, z.y, z.radius);
-      if (z.frost) {
+      if (z.feather) {
+        // Pana de Noapte: a hanging cloud of dark feathers — it burns nothing,
+        // it just makes whoever stands in it swing at thin air.
+        ctx.globalAlpha = 0.34 * fade * (0.82 + 0.18 * Math.sin(this.now * 2.2 + z.x * 0.04));
+        g.addColorStop(0, '#cfc4ff');
+        g.addColorStop(0.5, '#7a6cc4');
+        g.addColorStop(1, 'rgba(40, 28, 70, 0)');
+      } else if (z.frost) {
         // Blizzard: an icy storm patch (swirling frost) instead of fire
         ctx.globalAlpha = 0.30 * fade * (0.8 + 0.2 * Math.sin(this.now * 4 + z.x * 0.05));
         g.addColorStop(0, '#eaffff');
@@ -769,6 +776,25 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
+      // Pana de Noapte: feathers tumbling through the cloud, slower and
+      // heavier than snow, so the two zones never read the same.
+      if (z.feather) {
+        ctx.globalAlpha = 0.55 * fade;
+        ctx.fillStyle = '#e4dcff';
+        for (let i = 0; i < 9; i++) {
+          const a2 = i * 2.399 + this.now * 0.8;
+          const rr = z.radius * (0.25 + 0.65 * ((i * 53) % 100) / 100);
+          const fx = z.x + Math.cos(a2) * rr;
+          const fy = z.y + Math.sin(a2 * 0.9) * rr * 0.65 + Math.sin(this.now * 1.6 + i) * 4;
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(a2);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.5, 1.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
       // Blizzard: a few drifting snow flecks so it reads as ice, not smoke
       if (z.frost) {
         ctx.globalAlpha = 0.5 * fade;

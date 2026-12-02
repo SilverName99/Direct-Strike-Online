@@ -119,10 +119,25 @@ export function attackPeriodMult(u, time) {
 // Movement-speed multiplier. 'terrainslow' is the invisible middle-terrain slow.
 export function moveSpeedMult(u, time) {
   if ((u.vortexUntil || 0) > time) return 1; // Vortex of Light: immune to slow + stun
+  if ((u.rootedUntil || 0) > time) return 0; // Deep Roots: dug in, cannot move at all
   if (hasEffect(u, 'stun', time)) return 0; // stunned: can't move at all
   const slow = Math.max(effectVal(u, 'moveslow', time), effectVal(u, 'terrainslow', time));
   const haste = effectVal(u, 'movehaste', time); // Bloodlust move-speed buff
   return Math.max(0.2, (1 - slow / 100) * (1 + haste / 100));
+}
+
+// Deep Roots (Root Guard): it has dug itself into the ground — it cannot move
+// for the duration, takes far less damage, and drags the attacks of nearby
+// enemies onto itself (see acquireTarget in combat.js).
+export function isRooted(u, time) {
+  return !!u && (u.rootedUntil || 0) > time;
+}
+
+// Night Feather: the share of attacks a blinded unit throws away, 0..95%.
+// Read by combat.js when a swing lands; the roll itself uses the sim's seeded
+// RNG so every client misses the same blows.
+export function blindPct(u, time) {
+  return Math.min(95, effectVal(u, 'blind', time));
 }
 
 // A stunned unit can neither move nor attack (Charge impact). Combat checks this
@@ -132,7 +147,7 @@ export function isStunned(u, time) {
   return hasEffect(u, 'stun', time);
 }
 
-const DEBUFFS = ['atkslow', 'moveslow', 'stun', 'vulnerable'];
+const DEBUFFS = ['atkslow', 'moveslow', 'stun', 'vulnerable', 'blind'];
 const BUFFS = ['haste', 'movehaste', 'regen', 'dmgReduce', 'lifesteal'];
 
 // Apply an effect, honoring dispell's immunity (allies) / buff-block (enemies).
@@ -191,6 +206,42 @@ export function updateAbilities(game, dt) {
       }
       u.morph = null;
     }
+    // Deep Roots ran out: it can walk again and stops dragging attacks onto itself
+    if (u.rootedUntil && time >= u.rootedUntil) { u.rootedUntil = 0; u.tauntRadius = 0; }
+    // Leaf Mantle timed out with pool to spare — the leaves simply fall off
+    if (u.absorbUntil && time >= u.absorbUntil) { u.absorbUntil = 0; u.absorb = 0; }
+  }
+
+  // Salva de Tepi: the volley drips out one thorn at a time, round-robin over
+  // the targets locked in at cast time. A target that died or walked out of
+  // range is skipped (the thorn is still spent), and when the count runs out
+  // the volley ends. Capped per tick so a long stall can never dump it all at
+  // once.
+  for (const u of game.entities) {
+    const v = u.volley;
+    if (!v) continue;
+    if (u.hp <= 0) { u.volley = null; continue; }
+    let burst = 0;
+    while (v.left > 0 && time >= v.next && burst < 8) {
+      for (let tries = 0; tries < v.ids.length; tries++) {
+        const t = game.byId.get(v.ids[v.i % v.ids.length]);
+        v.i++;
+        if (t && t.hp > 0 && inRadius(t, u, v.range)) {
+          spawnProjectile(game, u, {
+            damage: v.damage, dmgType: 'normal',
+            projectileSpeed: v.speed, projSize: 1, splash: 0,
+          }, t);
+          const proj = game.projectiles[game.projectiles.length - 1];
+          if (proj) proj.ability = 'thornvolley'; // uses the uploaded thorn sprite
+          game.events.push({ type: 'shot', x: u.x, y: u.y, tx: t.x, ty: t.y, team: u.team });
+          break;
+        }
+      }
+      v.left--;
+      v.next += v.interval;
+      burst++;
+    }
+    if (v.left <= 0) u.volley = null;
   }
 
   for (const u of game.entities) {
@@ -588,13 +639,21 @@ const ENGAGE_EXEMPT = new Set(['regenaura', 'heal', 'holylight', 'divineshield',
   // Shadow Assassin: Shadow Rush dives from BEHIND the line (no enemy in his own
   // range yet) and Vanish reaches far to slip behind a target — both carry their
   // own target gate, so they don't wait to be engaged in melee.
-  'shadowrush', 'vanish']);
+  'shadowrush', 'vanish',
+  // Wood Elves support: the Driad mends allies whether or not anything is
+  // swinging at her, and Shadowstep is cast from behind the line, like the
+  // assassin dives above — each carries its own target gate.
+  'leafmantle', 'grovehealing', 'shadowrun']);
 
 // Abilities that a BACKLINE caster (e.g. the Totemic Shaman) casts once the
 // FIGHT reaches it — not only when an enemy is in the caster's own attack range,
 // but also when nearby allies are fighting / enemies are close. This lets the
 // shaman empower and plant totems from behind the front line.
-const ALLY_ENGAGE = new Set(['empower', 'slowingtotem', 'cocoon']);
+const ALLY_ENGAGE = new Set(['empower', 'slowingtotem', 'cocoon',
+  // Wood Elves: the Thorn Caster sprays and the Owl Rider drops its cloud from
+  // well outside their own attack range, and the Root Guard has to dig in as
+  // the fight arrives — all three act once combat is near, not once it is on them.
+  'thornvolley', 'deeproots', 'nightfeather']);
 const SUPPORT_ENGAGE_RADIUS = 320; // how far around the caster counts as "the fight"
 
 // True when combat is happening around the caster: an enemy is within `radius`,
@@ -712,6 +771,8 @@ const SELF_MANUAL = new Set([
   // Shadow Assassin self-centred actives (Vanish is enemy-targeted, so it's not
   // here — it falls through and just needs a valid target).
   'shadowrush', 'twinshadows', 'daggerthrow',
+  // Wood Elves: the ones that act on the caster's own position
+  'grovehealing', 'shadowrun', 'thornvolley', 'deeproots',
 ]);
 
 // The target a given ability would act on, or null if there is none. `manual`
@@ -938,6 +999,67 @@ function findAbilityTarget(game, caster, aid, ab, time, manual) {
       if (u.hp >= u.maxHp || !inRadius(u, caster, p.range)) continue;
       const ratio = u.hp / u.maxHp;
       if (ratio < bestRatio) { bestRatio = ratio; best = u; }
+    }
+    return best;
+  }
+  // ---- Wood Elves -----------------------------------------------------
+  if (aid === 'leafmantle') {
+    // most-wounded ally in range that is NOT already wearing a mantle, so a
+    // second cast never overwrites a pool that is still soaking.
+    let best = null, bestRatio = 1;
+    for (const u of game.entities) {
+      if (u.team !== caster.team || u.hp <= 0 || u.isStructure) continue;
+      if ((u.absorbUntil || 0) > time && (u.absorb || 0) > 0) continue;
+      if (u.hp >= u.maxHp || !inRadius(u, caster, p.range)) continue;
+      const ratio = u.hp / u.maxHp;
+      if (ratio < bestRatio || (ratio === bestRatio && best && u.id < best.id)) { bestRatio = ratio; best = u; }
+    }
+    return best;
+  }
+  if (aid === 'grovehealing') {
+    // only worth a big cast when at least two allies around her are hurt
+    let hurt = 0;
+    for (const u of game.entities) {
+      if (u.team !== caster.team || u.hp <= 0 || u.isStructure) continue;
+      if (u.hp < u.maxHp && inRadius(u, caster, p.radius)) hurt++;
+    }
+    return hurt >= 2 ? caster : null;
+  }
+  if (aid === 'shadowrun') {
+    // don't slip into an empty field: something has to be worth reaching
+    for (const u of game.entities) {
+      if (u.team === caster.team || u.hp <= 0 || u.isStructure) continue;
+      if (inRadius(u, caster, (p.depth || 0) + 160)) return caster;
+    }
+    return null;
+  }
+  if (aid === 'thornvolley') {
+    if (caster.volley) return null; // one volley at a time
+    const st = game.ustatOf(caster);
+    for (const u of game.entities) {
+      if (u.team === caster.team || u.hp <= 0) continue;
+      if (u.isAir && !st.targetsAir) continue;
+      if (inRadius(u, caster, p.range)) return caster;
+    }
+    return null;
+  }
+  if (aid === 'deeproots') {
+    if ((caster.rootedUntil || 0) > time) return null; // already dug in
+    for (const u of game.entities) {
+      if (u.team === caster.team || u.hp <= 0 || u.isStructure) continue;
+      if (inRadius(u, caster, p.tauntRadius)) return caster;
+    }
+    return null;
+  }
+  if (aid === 'nightfeather') {
+    // drop the cloud on the nearest enemy in cast range — flyers included,
+    // since the feathers hang in the air
+    let best = null, bestD = Infinity;
+    for (const u of game.entities) {
+      if (u.team === caster.team || u.hp <= 0 || u.isStructure) continue;
+      if (!inRadius(u, caster, p.range)) continue;
+      const dx = u.x - caster.x, dy = u.y - caster.y, d = dx * dx + dy * dy;
+      if (d < bestD || (d === bestD && best && u.id < best.id)) { bestD = d; best = u; }
     }
     return best;
   }
@@ -1497,6 +1619,109 @@ function releaseSpell(game, caster, time) {
     });
     game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: target.x, y: target.y, radius: p.radius });
     game.events.push({ type: 'blizzard', x: target.x, y: target.y, radius: p.radius, dur: p.duration });
+    return hold;
+  }
+
+  // ---- Wood Elves ---------------------------------------------------------
+
+  if (aid === 'leafmantle') {
+    // a pool of damage, not invulnerability: combat.js drains it hit by hit
+    target.absorb = p.absorb || 0;
+    target.absorbUntil = time + (p.duration || 0);
+    game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: target.x, y: target.y });
+    game.events.push({ type: 'leafmantle', x: target.x, y: target.y, team: caster.team, unitId: target.id, dur: p.duration });
+    return hold;
+  }
+
+  if (aid === 'grovehealing') {
+    const r = p.radius || 0, amt = p.amount || 0, cap = p.maxTargets || 0;
+    const pool = [];
+    for (const a of game.entities) {
+      if (a.team !== caster.team || a.hp <= 0 || a.isStructure) continue;
+      if (a.hp >= a.maxHp || !inRadius(a, caster, r)) continue;
+      pool.push(a);
+    }
+    // most wounded first; id breaks ties so every client heals the same ones
+    pool.sort((x, y) => (x.hp / x.maxHp) - (y.hp / y.maxHp) || (x.id - y.id));
+    const picked = cap > 0 ? pool.slice(0, cap) : pool;
+    for (const a of picked) {
+      a.hp = Math.min(a.maxHp, a.hp + amt);
+      game.events.push({ type: 'heal', x: a.x, y: a.y, team: caster.team });
+    }
+    game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: caster.x, y: caster.y, radius: r });
+    return hold;
+  }
+
+  if (aid === 'shadowrun') {
+    // invisible, ON FOOT, straight through the enemy line to a point behind it.
+    // Reuses the phase walker (see updateAbilities) — no teleport, one way, and
+    // the stealth drops the moment it arrives so it starts fighting there.
+    const front = caster.team === 0 ? 1 : -1;
+    const own = game.ustatOf(caster).speed || 70;
+    const life = Math.max(0.5, p.maxTime || 4);
+    caster.phaseTargetId = null; caster.phasePct = 0;
+    caster.phaseToX = Math.max(40, Math.min(CONFIG.FIELD_W - 40, caster.x + front * (p.depth || 0)));
+    caster.phaseToY = caster.y;
+    caster.phaseSpeed = Math.max(40, own * (p.runSpeed || 100) / 100);
+    caster.phaseReach = 8;
+    caster.phaseAfter = 0;          // visible again the instant it gets there
+    caster.phaseUntil = time + life; // safety timeout: never stealthed forever
+    caster.stealthUntil = time + life;
+    game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: caster.x, y: caster.y });
+    return hold;
+  }
+
+  if (aid === 'thornvolley') {
+    // pick the targets ONCE, then updateAbilities drips the thorns out one by
+    // one. Nearest first, id breaking ties, so the spread is deterministic.
+    const st = game.ustatOf(caster);
+    const pool = [];
+    for (const e of game.entities) {
+      if (e.team === caster.team || e.hp <= 0) continue;
+      if (e.isAir && !st.targetsAir) continue;
+      if (!inRadius(e, caster, p.range)) continue;
+      pool.push(e);
+    }
+    pool.sort((x, y) => {
+      const dx = (x.x - caster.x) ** 2 + (x.y - caster.y) ** 2;
+      const dy = (y.x - caster.x) ** 2 + (y.y - caster.y) ** 2;
+      return dx - dy || (x.id - y.id);
+    });
+    const ids = pool.slice(0, Math.max(1, p.targets || 1)).map((e) => e.id);
+    if (!ids.length) return null;
+    caster.volley = {
+      ids,
+      left: ids.length * Math.max(1, p.perTarget || 1),
+      next: time,
+      i: 0,
+      interval: Math.max(0.02, p.interval || 0.08),
+      damage: p.damage || 0,
+      speed: p.projectileSpeed || CONFIG.PROJECTILE_SPEED,
+      range: p.range || 0,
+    };
+    game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: caster.x, y: caster.y });
+    return hold;
+  }
+
+  if (aid === 'deeproots') {
+    caster.rootedUntil = time + (p.duration || 0);
+    caster.tauntRadius = p.tauntRadius || 0;
+    applyEffect(caster, 'dmgReduce', p.dmgReduce || 0, caster.rootedUntil, time);
+    game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: caster.x, y: caster.y, radius: p.tauntRadius });
+    game.events.push({ type: 'deeproots', x: caster.x, y: caster.y, team: caster.team, radius: p.tauntRadius, dur: p.duration });
+    return hold;
+  }
+
+  if (aid === 'nightfeather') {
+    // the cloud rides on the fire-zone list: no damage, it only blinds — and
+    // unlike fire or frost it hangs in the air, so flyers are caught too
+    game.fireZones.push({
+      x: target.x, y: target.y, radius: p.radius || 0, dps: 0,
+      blind: p.missPct || 0, hitsAir: true, feather: true,
+      until: time + (p.duration || 0), team: caster.team, dmgType: 'normal',
+    });
+    game.events.push({ type: 'cast', ability: aid, unitId: caster.id, team: caster.team, x: target.x, y: target.y, radius: p.radius });
+    game.events.push({ type: 'nightfeather', x: target.x, y: target.y, radius: p.radius, dur: p.duration });
     return hold;
   }
 
