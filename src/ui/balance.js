@@ -42,7 +42,7 @@ export const BUILDING_FIELDS = {
     ['period', 'Attack period Tier 1 (s)'], ['period2', 'Attack period Tier 2 (s)'], ['period3', 'Attack period Tier 3 (s)'],
     ['shots', 'Proiectile Tier 1'], ['shots2', 'Proiectile Tier 2'], ['shots3', 'Proiectile Tier 3'],
     ['projectileSpeed', 'Viteză proiectil'], ['attackHold', 'Durată frame Attack 2 (s)'],
-    ['campfireDelay', 'Secunde inactiv → foc de tabără'],
+    ['campfireDelay', 'Secunde inactiv → foc de tabără (0 = fără echipaj/foc)'],
   ],
   generator: [
     ['cost', 'Cost'], ['buildTime', 'Timp construcție (s)'], ['costStep', 'Scumpire per mină (+gold la fiecare)'], ['hp', 'HP'], ['cap', 'Max buildable (nr. de locuri de mină)'],

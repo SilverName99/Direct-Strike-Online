@@ -1281,7 +1281,10 @@ export class Renderer {
       const frame = sinceFire >= 0 && sinceFire < flash ? 1 : 0;
       return drawTowerSprite(ctx, artOf(s), tier, hw, hh, 'attack', frame);
     }
-    if (idleFor >= (bs.campfireDelay ?? 60)) {
+    // 0 turns the campfire OFF entirely (a tower with no crew to come down —
+    // the Wood Elves' root tower). Any positive value is the quiet time first.
+    const campDelay = bs.campfireDelay ?? 60;
+    if (campDelay > 0 && idleFor >= campDelay) {
       // the tower stands empty (soldiers came down); its "at rest" frame falls
       // back to the normal idle if that art wasn't uploaded
       let drawn = drawTowerSprite(ctx, artOf(s), tier, hw, hh, 'camptower', 0);

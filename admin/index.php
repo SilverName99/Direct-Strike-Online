@@ -453,6 +453,11 @@ function slotsFor(string $ent, string $race = 'humans'): array {
     // soldiers (2) frames. The soldiers are a SEPARATE sprite drawn beside the
     // tower's base while it's idling for a long time.
     if ($ent === 'tower') {
+      // "Secunde inactiv -> foc de tabara" = 0 means this race's tower has no
+      // crew at all (the Wood Elves' root tower just stands there and strikes),
+      // so the empty-tower + soldier frames are not asked for.
+      $tw = dsBalance()['races'][$race]['buildings']['tower'] ?? null;
+      $hasCamp = !($tw && isset($tw['campfireDelay']) && (float)$tw['campfireDelay'] <= 0);
       $slots = ['thumb' => 'Thumb'];
       foreach ([1, 2, 3] as $t) {
         $slots["tier{$t}-idle_0"]      = "T$t Idle 1";
@@ -460,9 +465,11 @@ function slotsFor(string $ent, string $race = 'humans'): array {
         $slots["tier{$t}-attack_0"]    = "T$t Attack 1";
         $slots["tier{$t}-attack_1"]    = "T$t Attack 2";
         $slots["tier{$t}-die_0"]       = "T$t Die";
-        $slots["tier{$t}-camptower_0"] = "T$t Turn gol (la foc)";
-        $slots["tier{$t}-camp_0"]      = "T$t Soldați foc 1";
-        $slots["tier{$t}-camp_1"]      = "T$t Soldați foc 2";
+        if ($hasCamp) {
+          $slots["tier{$t}-camptower_0"] = "T$t Turn gol (la foc)";
+          $slots["tier{$t}-camp_0"]      = "T$t Soldați foc 1";
+          $slots["tier{$t}-camp_1"]      = "T$t Soldați foc 2";
+        }
       }
       $slots['construct_0'] = 'Construcție 30%';
       $slots['construct_1'] = 'Construcție 60%';

@@ -2,7 +2,7 @@
 
 // Bumped on every release; shown in the HUD and logged at boot so a stale
 // cached deploy is instantly recognizable.
-export const VERSION = 'v25.5';
+export const VERSION = 'v25.6';
 
 // Playable races. Each ships its own roster in race-units.js; /admin layers
 // art and tuning on top. EVERYTHING race-keyed derives from this list — the
@@ -203,7 +203,8 @@ export const CONFIG = {
       shots: 1, shots2: 2, shots3: 3,
       attackHold: 0.4, // seconds the "Attack 2" (fire) frame is held per shot
       // After this many seconds without firing, the soldiers come down and
-      // light a campfire at the tower's base (purely cosmetic).
+      // light a campfire at the tower's base (purely cosmetic). 0 = the tower
+      // has no crew at all, so no campfire and no empty-tower art is needed.
       campfireDelay: 60,
       // campfire-soldiers sprite scale per tier (1 = as big as the tower box)
       campSize: 0.8, campSize2: 0.8, campSize3: 0.8,
