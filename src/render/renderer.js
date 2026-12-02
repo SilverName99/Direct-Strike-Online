@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import { UNITS } from '../units.js';
-import { animFrames, animFps, loopFrame, phaseFrame, hasCharacter, drawCharacter, drawStructureSprite, drawBuildingSprite, drawConstructSprite, drawProjectileSprite, drawAbilityProjectileSprite, drawAcidProjectileSprite, drawFireProjectileSprite, hasStructureAttack, drawStructureAttack, drawMainTierSprite, hasTowerTierArt, drawTowerSprite, drawWallSprite, castAnimOf, hasPrepareAnim, hasDashAnim, hasRunAnim, hasAcidAnim, hasFireAnim, hasShieldAnim, hasAttackCycle, hasFootAnim, hasBeastAnim, hasMorphAnim, hasGroundAnim, hasSummonAnim, sizeOf, buildingIdleRate } from './characters.js';
+import { animFrames, animFps, loopFrame, phaseFrame, hasCharacter, drawCharacter, drawStructureSprite, drawBuildingSprite, drawConstructSprite, drawProjectileSprite, drawAbilityProjectileSprite, drawAcidProjectileSprite, drawFireProjectileSprite, hasStructureAttack, drawStructureAttack, drawMainTierSprite, hasTowerTierArt, drawTowerSprite, drawWallSprite, castAnimOf, hasPrepareAnim, hasDashAnim, hasRunAnim, hasDefendAnim, hasAcidAnim, hasFireAnim, hasShieldAnim, hasAttackCycle, hasFootAnim, hasBeastAnim, hasMorphAnim, hasGroundAnim, hasSummonAnim, sizeOf, buildingIdleRate } from './characters.js';
 import { getBackground, getBackground2, getMiddleImage, getSprite, raceOf, getViewerTeam, getViewerSide, getCorpseImage, getCorpseImageBig , getZoneIcon, getAbilityFx, frameCount } from './sprites.js';
 import { snapToZone, zoneFor, armyZoneFor } from '../ui/grid.js';
 
@@ -1942,9 +1942,21 @@ export class Renderer {
           anim = hasRunAnim(u.type, artOf(u)) ? 'run' : 'walk';
           frame = loopFrame(u.type, artOf(u), anim, this.now, (rstats.animSpeed || 5) * 1.6, u.id, animFps(u.type, artOf(u), anim));
         } else if (u.dashing) {
-          // charging in: show the uploaded "Dash" frame, else fall back to walk
+          // charging in: the uploaded "Dash" frames, else fall back to walk.
+          // A second Dash frame turns it into a real cycle instead of a pose.
           anim = hasDashAnim(u.type, artOf(u)) ? 'dash' : 'walk';
-          frame = 0;
+          frame = animFrames(u.type, artOf(u), anim) > 1
+            ? loopFrame(u.type, artOf(u), anim, this.now, (rstats.animSpeed || 5) * 1.6, u.id, animFps(u.type, artOf(u), anim))
+            : 0;
+        } else if ((u.phaseUntil || 0) > 0) {
+          // "Pas prin Umbre": slipping through the enemy line — it RUNS, so use
+          // its own run cycle when one was uploaded, else the walk.
+          anim = hasRunAnim(u.type, artOf(u)) ? 'run' : 'walk';
+          frame = loopFrame(u.type, artOf(u), anim, this.now, (rstats.animSpeed || 5) * 1.6, u.id, animFps(u.type, artOf(u), anim));
+        } else if ((u.rootedUntil || 0) > game.time && hasDefendAnim(u.type, artOf(u))) {
+          // "Rădăcini Adânci": dug in and bracing — hold the Defend pose
+          anim = 'defend';
+          frame = loopFrame(u.type, artOf(u), anim, this.now, (rstats.animSpeed || 5) * 0.5, u.id, animFps(u.type, artOf(u), anim));
         } else {
           // marching, or a caster calmly waiting to cast -> idle/walk. A unit
           // held by the siege "Stai pe loc" button isn't walking anywhere, so
@@ -2132,7 +2144,7 @@ export class Renderer {
         // image first — even when it also carries acid (Poison Arrow) — so the
         // poison arrow shows its own sprite while the stance is up.
         drawn = p.ability
-          ? drawAbilityProjectileSprite(ctx, p.ability, p.srcType, artOf(p), size)
+          ? drawAbilityProjectileSprite(ctx, p.ability, p.srcType, artOf(p), size, p.projVariant || 0)
           : p.acid
             ? (drawAcidProjectileSprite(ctx, p.srcType, artOf(p), size) || drawProjectileSprite(ctx, p.srcType, artOf(p), size))
             : p.fire

@@ -122,7 +122,7 @@ const ABILITY_INFO = [
   'leafmantle' => ['Mantie de Frunze', true, false, 1],
   'grovehealing' => ['Binecuvântarea Crângului', true, false, 1],
   'shadowrun' => ['Pas prin Umbre', true, false, 1],
-  'thornvolley' => ['Salvă de Țepi', true, true, 1],
+  'thornvolley' => ['Salvă de Țepi', true, true, 1, false, 5], // five thorn looks, cycled per shot
   'deeproots' => ['Rădăcini Adânci', true, false, 1],
   'nightfeather' => ['Pană de Noapte', true, false, 1, true],
 ];
@@ -270,6 +270,17 @@ function unitHasAcid(string $race, string $ent): bool {
 // True when this race's unit is targeted by a "Bolovan" upgrade (the Ent).
 function unitHasBoulder(string $race, string $ent): bool {
   return unitHasUpgradeKind($race, $ent, BOULDER_UPGRADES);
+}
+// True when this unit cannot strike anything at all — no damage, or no target
+// class left to hit (the Root Guard: it only blocks and soaks). Such a unit
+// gets no attack or projectile frames; it gets a "Defend" pose instead.
+function unitNeverAttacks(string $race, string $ent): bool {
+  if (in_array($ent, HERO_LIST, true)) return false;
+  $u = unitCfg($race, $ent);
+  if (!$u) return false;
+  if (isset($u['damage']) && (float)$u['damage'] <= 0) return true;
+  return array_key_exists('targetsGround', $u) && empty($u['targetsGround'])
+      && array_key_exists('targetsAir', $u) && empty($u['targetsAir']);
 }
 // True when this race's unit is targeted by a "Bile de foc" (Fireball) upgrade.
 function unitHasFire(string $race, string $ent): bool {
@@ -497,8 +508,15 @@ function slotsFor(string $ent, string $race = 'humans'): array {
   // a unit whose "attack" is really an ability (e.g. Empower) has no basic
   // attack — skip its attack/prepare and projectile sprite slots entirely
   $noBasicAttack = (bool) array_intersect(ATTACK_REPLACING_ABILITIES, unitAbilities($race, $ent));
+  $neverAttacks = unitNeverAttacks($race, $ent);
   $slots = ['thumb' => 'Thumb', 'idle_0' => 'Idle 1', 'idle_1' => 'Idle 2', 'walk_0' => 'Walk 1', 'walk_1' => 'Walk 2'];
-  if ($noBasicAttack) {
+  if ($neverAttacks) {
+    // a pure defender (Root Guard): it never swings, so instead of attack
+    // frames it gets the braced "Defend" pose it holds while dug in
+    $slots['defend_0'] = 'Apărare 1';
+    $slots['defend_1'] = 'Apărare 2 (opțional)';
+    if (unitIsCaster($race, $ent)) $slots['prepare_0'] = 'Prepare spell';
+  } else if ($noBasicAttack) {
     // no basic-attack frames: the ability's own "Cast …" slots cover its swing
   } else if ($caster && !$isHero) {
     // regular caster: one shared wind-up pose + one release frame per action
@@ -535,7 +553,16 @@ function slotsFor(string $ent, string $race = 'humans'): array {
   // it charge/dive
   // the hero's "Charge" ability uses the same single "Dash" (charge) frame
   $hasCharge = $isHero && in_array('charge', unitAbilities($race, $ent), true);
-  if (unitHasDash($race, $ent) || unitHasDismount($race, $ent) || unitHasSplit($race, $ent) || $hasCharge) $slots['dash_0'] = 'Dash';
+  if (unitHasDash($race, $ent) || unitHasDismount($race, $ent) || unitHasSplit($race, $ent) || $hasCharge) {
+    $slots['dash_0'] = 'Dash 1';
+    $slots['dash_1'] = 'Dash 2 (opțional)';
+  }
+  // "Pas prin Umbre": while it slips through the enemy line it runs rather than
+  // walks, so it carries its own two-frame run cycle.
+  if (in_array('shadowrun', unitAbilities($race, $ent), true)) {
+    $slots['run_0'] = 'Fugă 1';
+    $slots['run_1'] = 'Fugă 2';
+  }
   // on-foot (dismounted) sprite set: a mount upgrade puts the rider on foot,
   // and the Landing Split's rider fights on foot too
   if (unitHasDismount($race, $ent) || unitHasSplit($race, $ent)) {
@@ -569,8 +596,9 @@ function slotsFor(string $ent, string $race = 'humans'): array {
   // "Bolovan" upgrade (Ent): the ranged form keeps its own two attack frames —
   // tearing the rock up and hurling it — plus the thrown rock itself
   if (unitHasBoulder($race, $ent)) {
-    $slots['boulder_0'] = 'Bolovan 1 (ridică)';
-    $slots['boulder_1'] = 'Bolovan 2 (aruncă)';
+    $slots['boulder_0'] = 'Bolovan 1 (se apleacă)';
+    $slots['boulder_1'] = 'Bolovan 2 (deasupra capului)';
+    $slots['boulder_2'] = 'Bolovan 3 (aruncă)';
     $slots['boulderproj'] = 'Piatra aruncată';
   }
   // "Bile de foc" (Fireball) upgrade: a separate walk + attack sprite set for
@@ -587,7 +615,7 @@ function slotsFor(string $ent, string $race = 'humans'): array {
   if (unitHasShield($race, $ent)) {
     $slots['shield_0'] = 'Scut de lumină (activare)';
   }
-  if (unitIsRanged($race, $ent) && !$noBasicAttack) $slots['projectile'] = 'Proiectil';
+  if (unitIsRanged($race, $ent) && !$noBasicAttack && !$neverAttacks) $slots['projectile'] = 'Proiectil';
   // summoned animals (Shaman): a walk + attack + die set per assigned summon
   // ability, hosted on this unit under an "<animal>-" prefix
   $ua = unitAbilities($race, $ent);
@@ -666,7 +694,13 @@ function slotsFor(string $ent, string $race = 'humans'): array {
         $slots["cast-{$aid}_0"] = "Cast {$name}";
       }
     }
-    if ($hasProj) $slots["abilityproj-{$aid}"] = "Proiectil {$name}";
+    if ($hasProj) {
+      // an ability may carry several projectile looks; the sim cycles through
+      // them so a volley of dozens does not read as the same sprite repeated
+      $variants = max(1, (int)(ABILITY_INFO[$aid][5] ?? 1));
+      $slots["abilityproj-{$aid}"] = $variants > 1 ? "Proiectil {$name} 1" : "Proiectil {$name}";
+      for ($vi = 2; $vi <= $variants; $vi++) $slots["abilityproj-{$aid}-{$vi}"] = "Proiectil {$name} {$vi}";
+    }
     if (ABILITY_INFO[$aid][4] ?? false) $slots["abilityfx-{$aid}"] = "Efect {$name} (cupolă, scalat cu raza)";
   }
   return $slots;

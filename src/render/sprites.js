@@ -14,7 +14,7 @@ import { CONFIG } from '../config.js';
 const anims = new Map();  // `${race}/${ent}/${anim}` -> [entry|null, entry|null]
 const thumbs = new Map(); // `${race}/${ent}` -> entry
 const projectiles = new Map(); // `${race}/${ent}` -> entry (single projectile image)
-const abilityProjectiles = new Map(); // `${race}/${ent}/${abilityId}` -> entry
+const abilityProjectiles = new Map(); // `${race}/${ent}/${abilityId}` -> [entry, ...] (one per uploaded look)
 const abilityFx = new Map(); // `${race}/${ent}/${abilityId}` -> Image (AoE effect)
 const acidProjectiles = new Map();    // `${race}/${ent}` -> entry (Acid Spit projectile)
 const fireProjectiles = new Map();    // `${race}/${ent}` -> entry (Fireball projectile)
@@ -147,9 +147,17 @@ export function loadSprites(base = 'assets/units/', onReady = null) {
           // per-caster projectile image for an ability (slot "abilityproj-<id>")
           for (const slot of Object.keys(slots)) {
             if (!slot.startsWith('abilityproj-') || !slots[slot]) continue;
-            const aid = slot.slice('abilityproj-'.length);
+            // "abilityproj-<id>" is look 1; "abilityproj-<id>-2", "-3"… are the
+            // extra looks the sim cycles through (e.g. five different thorns).
+            const rest = slot.slice('abilityproj-'.length);
+            const m = /^(.*)-(\d+)$/.exec(rest);
+            const aid = m ? m[1] : rest;
+            const idx = m ? Math.max(0, parseInt(m[2], 10) - 1) : 0;
             load(`${base}${race}/${ent}/${slot}.png?v=${man.v || 0}`, (img) => {
-              abilityProjectiles.set(`${race}/${ent}/${aid}`, entryFor(img));
+              const key = `${race}/${ent}/${aid}`;
+              const list = abilityProjectiles.get(key) || [];
+              list[idx] = entryFor(img);
+              abilityProjectiles.set(key, list);
             });
           }
           // per-caster AoE effect image for an ability (slot "abilityfx-<id>"),
@@ -521,8 +529,15 @@ export function getFireProjectile(race, ent) {
   return fireProjectiles.get(`${race}/${ent}`) || null;
 }
 
-export function getAbilityProjectile(race, ent, aid) {
-  return abilityProjectiles.get(`${race}/${ent}/${aid}`) || null;
+// One of the ability's projectile looks. `variant` is chosen in the sim (so
+// every client draws the same thorn); gaps in the uploaded set are skipped, and
+// with nothing uploaded the caller falls back to the vector projectile.
+export function getAbilityProjectile(race, ent, aid, variant = 0) {
+  const list = abilityProjectiles.get(`${race}/${ent}/${aid}`);
+  if (!list || !list.length) return null;
+  const have = list.filter(Boolean);
+  if (!have.length) return null;
+  return have[((variant % have.length) + have.length) % have.length];
 }
 
 // Per-caster AoE effect image (e.g. the Holy Nova dome), or null.

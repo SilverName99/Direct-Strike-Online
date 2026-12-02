@@ -232,7 +232,13 @@ export function updateAbilities(game, dt) {
             projectileSpeed: v.speed, projSize: 1, splash: 0,
           }, t);
           const proj = game.projectiles[game.projectiles.length - 1];
-          if (proj) proj.ability = 'thornvolley'; // uses the uploaded thorn sprite
+          if (proj) {
+            proj.ability = 'thornvolley';
+            // cycle the uploaded thorn looks so a 49-thorn spray does not read
+            // as the same sprite over and over. Derived from the shot counter,
+            // so every client draws the identical sequence.
+            proj.projVariant = v.shot = ((v.shot || 0) + 1) % 5;
+          }
           game.events.push({ type: 'shot', x: u.x, y: u.y, tx: t.x, ty: t.y, team: u.team });
           break;
         }

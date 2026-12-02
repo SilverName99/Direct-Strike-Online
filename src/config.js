@@ -2,7 +2,7 @@
 
 // Bumped on every release; shown in the HUD and logged at boot so a stale
 // cached deploy is instantly recognizable.
-export const VERSION = 'v25.3';
+export const VERSION = 'v25.4';
 
 // Playable races. Each ships its own roster in race-units.js; /admin layers
 // art and tuning on top. EVERYTHING race-keyed derives from this list — the

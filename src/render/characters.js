@@ -132,6 +132,12 @@ export function hasRunAnim(type, team) {
   return hasSpriteAnim(raceOf(team), type, 'run');
 }
 
+// True when a pure defender (Root Guard) has uploaded its braced "Apărare"
+// pose, held while it is dug in.
+export function hasDefendAnim(type, team) {
+  return hasSpriteAnim(raceOf(team), type, 'defend');
+}
+
 // True when a Kamikaze bomber has uploaded its "Explozie" detonation frame.
 export function hasExplosionAnim(type, team) {
   return hasSpriteAnim(raceOf(team), type, 'explosion');
@@ -209,8 +215,8 @@ export function drawFireProjectileSprite(ctx, type, team, targetH) {
 
 // Per-caster projectile image for an ability (e.g. one unit's Frost Bolt).
 // False -> caller falls back to the ability's procedural glow.
-export function drawAbilityProjectileSprite(ctx, ability, type, team, targetH) {
-  const entry = getAbilityProjectile(raceOf(team), type, ability);
+export function drawAbilityProjectileSprite(ctx, ability, type, team, targetH, variant = 0) {
+  const entry = getAbilityProjectile(raceOf(team), type, ability, variant);
   if (!entry) return false;
   drawSprite(ctx, entry, targetH, team);
   return true;
