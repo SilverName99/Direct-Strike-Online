@@ -267,6 +267,17 @@ html, body {
    design's painted frames (transform keeps layout/silhouette in sync) */
 #bottombar.skinned #bb-grid-wrap, #bottombar.overlaid #bb-grid-wrap,
 #bottombar.skinned #bb-tabs, #bottombar.overlaid #bb-tabs { transform: translateX(5px); }
+/* The Wood Elves bar is woven roots, so its overlay's branch-work runs right
+   across the command grid and swallows the unit icons and their prices. Lift
+   the grid, the tabs and the sell column ABOVE the overlay for that race only.
+   Slot fills are already transparent on a skinned bar, so the branches still
+   show in the gaps between the cells — they simply never cover an icon again.
+   !important because the rule that pins every bar child to z-index 1 above
+   carries four ids, so a plain race selector loses to it. */
+#bottombar.race-woodelves #bb-grid-wrap,
+#bottombar.race-woodelves #bb-tabs,
+#bottombar.race-woodelves #bb-sell-col { position: relative; z-index: 6 !important; }
+
 /* the Orcs bar design has a thicker top rail — push the details/status content
    down a touch so the name/bars clear the frame (Orcs only) */
 #bottombar.race-orcs #bb-details,
